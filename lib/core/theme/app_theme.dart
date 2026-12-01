@@ -24,6 +24,7 @@ abstract final class AppTheme {
     );
     final theme = ThemeData(
       useMaterial3: true,
+      fontFamily: 'DM Sans',
       colorScheme: colors,
       scaffoldBackgroundColor: colors.surface,
       appBarTheme: AppBarThemeData(
