@@ -15,6 +15,7 @@ class MenuView extends StatefulWidget {
 }
 
 class _MenuViewState extends State<MenuView> {
+  final _search = TextEditingController();
   CatalogViewModel? _model;
   @override
   void initState() {
@@ -30,6 +31,7 @@ class _MenuViewState extends State<MenuView> {
 
   @override
   void dispose() {
+    _search.dispose();
     _model?.dispose();
     super.dispose();
   }
@@ -65,83 +67,69 @@ class _MenuViewState extends State<MenuView> {
           ),
           body: ContentWidth(
             child: RefreshIndicator(
-              onRefresh: () => m.load(),
-              child: ListView.builder(
-                padding: const EdgeInsets.all(20),
-                itemCount: m.products.length + 2,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (m.restaurant != null) ...[
-                          MenuHeader(
-                            title: m.restaurant!.displayTitle,
-                            description: m.restaurant!.description,
-                            coverUrl: m.restaurant!.imageUrl,
-                            logoUrl: m.restaurant!.logoUrl,
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-                        SearchField(onChanged: m.setSearch),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 52,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: m.categories.length + 1,
-                            itemBuilder: (context, i) {
-                              final category = i == 0
-                                  ? null
-                                  : m.categories[i - 1];
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(category?.name ?? 'Todos'),
-                                  selected: m.category == category?.id,
-                                  onSelected: (_) =>
-                                      m.setCategory(category?.id),
-                                ),
-                              );
-                            },
-                          ),
+              onRefresh: m.load,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  if (m.restaurant case final restaurant?) ...[
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      sliver: SliverToBoxAdapter(
+                        child: MenuHeader(
+                          title: restaurant.displayTitle,
+                          description: restaurant.description,
+                          coverUrl: restaurant.imageUrl,
+                          logoUrl: restaurant.logoUrl,
                         ),
-                        if (m.offline)
-                          Notice(
-                            'Modo offline • salvo em ${m.syncedAt?.toLocal().toString().split('.').first ?? 'data desconhecida'}',
+                      ),
+                    ),
+                    PinnedHeaderSliver(
+                      child: _MenuFilters(controller: _search, model: m),
+                    ),
+                  ],
+                  if (m.busy)
+                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  if (m.offline ||
+                      m.cacheWarning != null ||
+                      m.error != null ||
+                      (!m.busy && m.products.isEmpty))
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverToBoxAdapter(child: _MenuStatus(model: m)),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    sliver: SliverList.builder(
+                      itemCount: m.products.length,
+                      itemBuilder: (context, index) {
+                        final product = m.products[index];
+                        return ProductTile(
+                          key: ValueKey(product.id),
+                          product: product,
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            '/product',
+                            arguments: ProductArgs(
+                              product,
+                              offline: m.offline,
+                              menuAccent: m.restaurant?.menuAccent,
+                            ),
                           ),
-                        if (m.cacheWarning != null) Notice(m.cacheWarning!),
-                        if (m.error != null) Notice(m.error!, error: true),
-                        if (m.busy) const LinearProgressIndicator(),
-                        if (!m.busy && m.products.isEmpty && m.error == null)
-                          const EmptyState(
-                            'Nenhum produto encontrado. Experimente outra busca ou categoria.',
-                          ),
-                      ],
-                    );
-                  }
-                  if (index > m.products.length) {
-                    return m.more
+                        );
+                      },
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: m.more
                         ? LoadMore(
                             busy: m.busy,
                             onPressed: () => m.load(next: true),
                           )
-                        : const SizedBox(height: 24);
-                  }
-                  final p = m.products[index - 1];
-                  return ProductTile(
-                    product: p,
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      '/product',
-                      arguments: ProductArgs(
-                        p,
-                        offline: m.offline,
-                        menuAccent: m.restaurant?.menuAccent,
-                      ),
-                    ),
-                  );
-                },
+                        : const SizedBox(height: 24),
+                  ),
+                ],
               ),
             ),
           ),
@@ -149,4 +137,84 @@ class _MenuViewState extends State<MenuView> {
       ),
     );
   }
+}
+
+class _MenuFilters extends StatelessWidget {
+  const _MenuFilters({required this.controller, required this.model});
+
+  final TextEditingController controller;
+  final CatalogViewModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: SearchField(
+              controller: controller,
+              onChanged: model.setSearch,
+            ),
+          ),
+          if (model.categories.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Row(
+                children: [
+                  for (final category in [null, ...model.categories])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(category?.name ?? 'Todos'),
+                        selected: model.category == category?.id,
+                        onSelected: (_) {
+                          FocusScope.of(context).unfocus();
+                          model.setCategory(category?.id);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuStatus extends StatelessWidget {
+  const _MenuStatus({required this.model});
+
+  final CatalogViewModel model;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (model.offline)
+        const Notice('Você está offline. Exibindo o cardápio salvo.'),
+      if (model.cacheWarning != null) Notice(model.cacheWarning!),
+      if (model.error != null) ...[
+        Notice(model.error!, error: true),
+        Center(
+          child: TextButton(
+            onPressed: model.load,
+            child: const Text('Tentar novamente'),
+          ),
+        ),
+      ] else if (!model.busy && model.products.isEmpty)
+        EmptyState(
+          model.search.isNotEmpty || model.category != null
+              ? 'Nenhum produto encontrado. Tente outra busca ou categoria.'
+              : 'O restaurante ainda não publicou produtos.',
+        ),
+    ],
+  );
 }

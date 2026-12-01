@@ -22,13 +22,14 @@ abstract final class AppTheme {
       seedColor: menuSeed(menuAccent),
       brightness: brightness,
     );
-    return ThemeData(
+    final theme = ThemeData(
       useMaterial3: true,
       colorScheme: colors,
-      scaffoldBackgroundColor: colors.surfaceContainerLowest,
+      scaffoldBackgroundColor: colors.surface,
       appBarTheme: AppBarThemeData(
-        backgroundColor: colors.surfaceContainerLowest,
+        backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
+        scrolledUnderElevation: 0,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -40,15 +41,30 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colors.surfaceContainerLow,
+        color: colors.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTokens.radius),
+          side: BorderSide(color: colors.outlineVariant),
         ),
       ),
       chipTheme: ChipThemeData(
         side: BorderSide(color: colors.outlineVariant),
         selectedColor: colors.primaryContainer,
         shape: const StadiumBorder(),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    return theme.copyWith(
+      textTheme: theme.textTheme.copyWith(
+        titleLarge: theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+        headlineSmall: theme.textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
       ),
     );
   }

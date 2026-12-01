@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_services.dart';
 import '../../data/remote/catalog_repository.dart';
 import '../../domain/catalog.dart';
+import '../../shared/widgets/brand_mark.dart';
 import '../../shared/widgets/catalog_widgets.dart';
 
 class CatalogHome extends StatefulWidget {
@@ -34,17 +35,13 @@ class _CatalogHomeState extends State<CatalogHome> {
   }
 
   Future<void> _load({bool next = false}) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final history = List<String>.from(
-        jsonDecode(await widget.services.cache.read('history') ?? '[]') as List,
-      );
-      if (mounted) {
-        setState(() => _history = history);
-      }
+      await _readHistory();
       final page = next ? _page + 1 : 0;
       final data = await widget.services.repository.restaurants(page: page);
       if (mounted) {
@@ -65,6 +62,22 @@ class _CatalogHomeState extends State<CatalogHome> {
     }
   }
 
+  Future<void> _readHistory() async {
+    try {
+      final history = List<String>.from(
+        jsonDecode(await widget.services.cache.read('history') ?? '[]') as List,
+      );
+      if (mounted) setState(() => _history = history);
+    } catch (_) {
+      // The public catalog is still usable if its local history is unreadable.
+    }
+  }
+
+  Future<void> _visit(String route, {MenuArgs? menu}) async {
+    await Navigator.pushNamed(context, route, arguments: menu);
+    if (mounted) await _readHistory();
+  }
+
   void _open() {
     final code = Rules.menuCode(_code.text);
     if (code == null) {
@@ -75,13 +88,20 @@ class _CatalogHomeState extends State<CatalogHome> {
       );
       return;
     }
-    Navigator.pushNamed(context, '/menu', arguments: MenuArgs(code));
+    FocusScope.of(context).unfocus();
+    _visit('/menu', menu: MenuArgs(code));
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Simples QR'),
+      title: const Row(
+        children: [
+          BrandMark(),
+          SizedBox(width: 10),
+          Flexible(child: Text('Simples QR', overflow: TextOverflow.ellipsis)),
+        ],
+      ),
       actions: [
         IconButton(
           tooltip: 'Favoritos',
@@ -96,111 +116,204 @@ class _CatalogHomeState extends State<CatalogHome> {
         IconButton(
           tooltip: 'Área do proprietário',
           onPressed: () => Navigator.pushNamed(context, '/owner'),
-          icon: const Icon(Icons.account_circle_outlined),
+          icon: const Icon(Icons.storefront_outlined),
         ),
       ],
     ),
     body: ContentWidth(
-      child: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView.builder(
-          padding: const EdgeInsets.all(20),
-          itemCount: _restaurants.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Card(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.qr_code_2, size: 56),
-                          const SectionTitle('Escolha seu próximo sabor.'),
-                          const Text(
-                            'Leia o QR da mesa ou encontre seu restaurante.',
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: () =>
-                                Navigator.pushNamed(context, '/scanner'),
-                            icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text('Ler QR code'),
-                          ),
-                        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 690 ? 2 : 1;
+          final rows = (_restaurants.length + columns - 1) ~/ columns;
+          return RefreshIndicator(
+            onRefresh: _load,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              itemCount: rows + 2,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ScanHero(
+                        wide: columns == 2,
+                        onScan: () => _visit('/scanner'),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: _code,
-                    onSubmitted: (_) => _open(),
-                    decoration: InputDecoration(
-                      labelText: 'Código ou link do cardápio',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: 'Abrir cardápio',
-                        onPressed: _open,
-                        icon: const Icon(Icons.arrow_forward),
-                      ),
-                    ),
-                  ),
-                  if (_history.isNotEmpty) ...[
-                    const SectionTitle('Consultados recentemente'),
-                    SizedBox(
-                      height: 56,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _history.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, i) => ActionChip(
-                          label: Text(_history[i]),
-                          avatar: const Icon(Icons.history),
-                          onPressed: () => Navigator.pushNamed(
-                            context,
-                            '/menu',
-                            arguments: MenuArgs(_history[i]),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _code,
+                        onSubmitted: (_) => _open(),
+                        textInputAction: TextInputAction.go,
+                        decoration: InputDecoration(
+                          labelText: 'Código ou link do cardápio',
+                          prefixIcon: const Icon(Icons.link),
+                          suffixIcon: IconButton(
+                            tooltip: 'Abrir cardápio',
+                            onPressed: _open,
+                            icon: const Icon(Icons.arrow_forward),
                           ),
                         ),
                       ),
+                      if (_history.isNotEmpty) ...[
+                        const SectionTitle('Vistos recentemente'),
+                        SizedBox(
+                          height: 56,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _history.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, i) => ActionChip(
+                              label: Text(_recentName(_history[i])),
+                              avatar: const Icon(Icons.history),
+                              onPressed: () =>
+                                  _visit('/menu', menu: MenuArgs(_history[i])),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SectionTitle('Cardápios publicados'),
+                      if (_error != null) ...[
+                        Notice(_error!, error: true),
+                        TextButton(
+                          onPressed: _busy ? null : _load,
+                          child: const Text('Tentar novamente'),
+                        ),
+                      ],
+                      if (_busy) const LinearProgressIndicator(),
+                      if (!_busy && _restaurants.isEmpty && _error == null)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const EmptyState(
+                              'Nenhum cardápio publicado ainda.',
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  Navigator.pushNamed(context, '/owner'),
+                              icon: const Icon(Icons.storefront_outlined),
+                              label: const Text('Área do proprietário'),
+                            ),
+                          ],
+                        ),
+                    ],
+                  );
+                }
+                if (index > rows) {
+                  return _more
+                      ? LoadMore(
+                          busy: _busy,
+                          onPressed: () => _load(next: true),
+                        )
+                      : const SizedBox(height: 24);
+                }
+                final first = (index - 1) * columns;
+                Widget card(int i) => RestaurantTile(
+                  restaurant: _restaurants[i],
+                  onTap: () =>
+                      _visit('/menu', menu: MenuArgs(_restaurants[i].slug)),
+                );
+                if (columns == 1) return card(first);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: card(first)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: first + 1 < _restaurants.length
+                          ? card(first + 1)
+                          : const SizedBox.shrink(),
                     ),
                   ],
-                  const SectionTitle('Restaurantes'),
-                  if (_error != null) ...[
-                    Notice(_error!, error: true),
-                    TextButton(
-                      onPressed: _busy ? null : _load,
-                      child: const Text('Tentar novamente'),
-                    ),
-                  ],
-                  if (_busy) const LinearProgressIndicator(),
-                  if (!_busy && _restaurants.isEmpty && _error == null)
-                    const EmptyState(
-                      'Nenhum restaurante publicado ainda. Entre na área do proprietário para criar o primeiro.',
-                    ),
-                ],
-              );
-            }
-            if (index > _restaurants.length) {
-              return _more
-                  ? LoadMore(busy: _busy, onPressed: () => _load(next: true))
-                  : const SizedBox(height: 24);
-            }
-            final r = _restaurants[index - 1];
-            return RestaurantTile(
-              restaurant: r,
-              onTap: () => Navigator.pushNamed(
-                context,
-                '/menu',
-                arguments: MenuArgs(r.slug),
-              ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          );
+        },
       ),
     ),
   );
+
+  String _recentName(String slug) {
+    for (final restaurant in _restaurants) {
+      if (restaurant.slug == slug) return restaurant.name;
+    }
+    return slug;
+  }
+}
+
+class _ScanHero extends StatelessWidget {
+  const _ScanHero({required this.wide, required this.onScan});
+
+  final bool wide;
+  final VoidCallback onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const foreground = Color(0xFFFFF5E9);
+    return Container(
+      padding: EdgeInsets.all(wide ? 32 : 22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF542219), Color(0xFF902F1D)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Abra o cardápio da sua mesa',
+                  style:
+                      (wide
+                              ? theme.textTheme.headlineLarge
+                              : theme.textTheme.headlineMedium)
+                          ?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w800,
+                          ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Aponte a câmera para o QR code do restaurante.',
+                  style: TextStyle(color: foreground),
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: foreground,
+                    foregroundColor: const Color(0xFF702919),
+                  ),
+                  onPressed: onScan,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Ler QR code'),
+                ),
+              ],
+            ),
+          ),
+          if (wide) ...[
+            const SizedBox(width: 40),
+            ExcludeSemantics(
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const BrandMark(size: 108),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
