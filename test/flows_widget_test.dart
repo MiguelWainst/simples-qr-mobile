@@ -1,13 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:simples_qr/core/app_services.dart';
 import 'package:simples_qr/data/local/catalog_cache.dart';
+import 'package:simples_qr/data/remote/catalog_repository.dart';
 import 'package:simples_qr/domain/catalog.dart';
 import 'package:simples_qr/features/auth/auth_view.dart';
 import 'package:simples_qr/features/auth/auth_view_model.dart';
@@ -15,55 +12,15 @@ import 'package:simples_qr/features/catalog/favorites_view.dart';
 import 'package:simples_qr/features/catalog/menu_view.dart';
 
 void main() {
-  const restaurant = Restaurant(
-    id: 'r',
-    ownerId: 'u',
-    name: 'Bistrô da Praça',
-    slug: 'bistro-da-praca',
-    published: true,
-  );
-  late List<String?> queries;
   late AppServices services;
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    queries = [];
-    final client = SupabaseClient(
-      'https://example.supabase.co',
-      'public-key',
-      httpClient: MockClient((request) async {
-        final table = request.url.pathSegments.last;
-        final search = request.url.queryParameters['name'];
-        if (table == 'products') queries.add(search);
-        final rows = switch (table) {
-          'restaurants' => [restaurant.toMap()],
-          'categories' => [
-            {'id': 'c', 'restaurant_id': 'r', 'name': 'Cafés', 'position': 0},
-          ],
-          'products' when search == null => List.generate(
-            12,
-            (index) => Product(
-              id: '$index',
-              restaurantId: 'r',
-              categoryId: 'c',
-              name: 'Café $index',
-              priceCents: 1200,
-            ).toMap(),
-          ),
-          _ => [],
-        };
-        return http.Response(
-          jsonEncode(rows),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }),
-    );
     services = AppServices(
       cache: CatalogCache(
         await SharedPreferences.getInstance(),
         useSqlite: false,
       ),
-      client: client,
+      client: SupabaseClient('https://example.supabase.co', 'public-key'),
     );
   });
   tearDown(() async {
@@ -126,13 +83,14 @@ void main() {
       tester.view.resetDevicePixelRatio();
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
+    final menu = _MenuServices(cache: services.cache, client: services.client);
     await tester.pumpWidget(
       MaterialApp(
-        home: MenuView(services: services, slug: restaurant.slug),
+        home: MenuView(services: menu, slug: _restaurant.slug),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(restaurant.name), findsOneWidget);
+    expect(find.text(_restaurant.name), findsOneWidget);
     expect(find.text('Cafés'), findsOneWidget);
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -430));
@@ -142,13 +100,64 @@ void main() {
     await tester.enterText(search, 'mocha');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(queries.last, 'ilike.%mocha%');
+    expect(menu.repository.searches.last, 'mocha');
 
     await tester.tap(find.byTooltip('Limpar busca'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(queries.last, isNull);
+    expect(menu.repository.searches.last, isEmpty);
     expect(find.byTooltip('Limpar busca'), findsNothing);
     expect(tester.takeException(), isNull);
   }, timeout: const Timeout(Duration(seconds: 40)));
+}
+
+const _restaurant = Restaurant(
+  id: 'r',
+  ownerId: 'u',
+  name: 'Bistrô da Praça',
+  slug: 'bistro-da-praca',
+  published: true,
+);
+
+class _MenuServices extends AppServices {
+  _MenuServices({required super.cache, required super.client});
+
+  @override
+  late final _MenuRepository repository = _MenuRepository(client!);
+}
+
+class _MenuRepository extends CatalogRepository {
+  _MenuRepository(super.client);
+
+  final searches = <String>[];
+
+  @override
+  Future<Restaurant> bySlug(String slug) async => _restaurant;
+
+  @override
+  Future<List<Category>> categories(String restaurantId) async => [
+    const Category(id: 'c', restaurantId: 'r', name: 'Cafés'),
+  ];
+
+  @override
+  Future<List<Product>> products(
+    String restaurantId, {
+    String search = '',
+    String? category,
+    int page = 0,
+    bool owner = false,
+  }) async {
+    searches.add(search);
+    if (search.isNotEmpty) return [];
+    return List.generate(
+      12,
+      (index) => Product(
+        id: '$index',
+        restaurantId: restaurantId,
+        categoryId: 'c',
+        name: 'Café $index',
+        priceCents: 1200,
+      ),
+    );
+  }
 }
