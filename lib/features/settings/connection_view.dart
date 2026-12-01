@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/catalog_widgets.dart';
 
 class ConnectionApp extends StatelessWidget {
@@ -16,10 +17,8 @@ class ConnectionApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Simples QR',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorSchemeSeed: const Color(0xff206b53),
-    ),
+    theme: AppTheme.build(Brightness.light),
+    darkTheme: AppTheme.build(Brightness.dark),
     home: ConnectionView(onConnect: onConnect, initialUrl: initialUrl),
   );
 }

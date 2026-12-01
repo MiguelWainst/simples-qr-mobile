@@ -243,7 +243,7 @@ class _FlashBadgeState extends State<_FlashBadge>
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: DefaultTextStyle(
+        child: DefaultTextStyle.merge(
           style: const TextStyle(
             color: Color(0xFF4A3000),
             fontSize: 12,
