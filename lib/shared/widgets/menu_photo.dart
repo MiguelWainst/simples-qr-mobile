@@ -10,6 +10,7 @@ class MenuPhoto extends StatelessWidget {
     this.height = 200,
     this.label = 'Foto do cardápio',
     this.fit = BoxFit.cover,
+    this.radius = 16,
     super.key,
   });
   final String? url;
@@ -18,6 +19,7 @@ class MenuPhoto extends StatelessWidget {
   final double height;
   final String label;
   final BoxFit fit;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +65,7 @@ class MenuPhoto extends StatelessWidget {
       label: label,
       image: true,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(radius),
         child: SizedBox(width: width, height: height, child: content),
       ),
     );

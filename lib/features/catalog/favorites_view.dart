@@ -236,20 +236,47 @@ class _ProductViewState extends State<ProductView> {
         menuAccent: widget.args.menuAccent,
       ),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Detalhes do produto')),
+        appBar: AppBar(title: const Text('Produto')),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: BusyButton(
+                    label: _saved
+                        ? 'Remover dos favoritos'
+                        : 'Salvar nos favoritos',
+                    busy: _busy,
+                    onPressed: _toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         body: ContentWidth(
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              MenuPhoto(url: p.imageUrl, height: 260, label: p.name),
+              if (p.imageUrl != null)
+                MenuPhoto(url: p.imageUrl, height: 260, label: p.name),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        p.name,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          p.name,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
                       ),
                     ),
                     if (p.isNew) const NewProductBadge(),
@@ -258,11 +285,11 @@ class _ProductViewState extends State<ProductView> {
               ),
               PriceLabel(p),
               const SizedBox(height: 24),
-              Text(
-                p.description.isEmpty
-                    ? 'Descrição não informada pelo restaurante.'
-                    : p.description,
-              ),
+              if (p.description.trim().isNotEmpty)
+                Text(
+                  p.description,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
               if (widget.args.offline)
                 const Notice(
                   'Cópia salva. Confirme preço, ingredientes e disponibilidade no restaurante.',
@@ -270,14 +297,6 @@ class _ProductViewState extends State<ProductView> {
               if (!p.available)
                 const Notice('Produto indisponível no momento.'),
               if (_error != null) Notice(_error!, error: true),
-              const SizedBox(height: 24),
-              BusyButton(
-                label: _saved
-                    ? 'Remover dos favoritos'
-                    : 'Salvar nos favoritos',
-                busy: _busy,
-                onPressed: _toggle,
-              ),
             ],
           ),
         ),

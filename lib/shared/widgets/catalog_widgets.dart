@@ -23,7 +23,10 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Text(text, style: Theme.of(context).textTheme.headlineSmall),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.headlineSmall),
+    ),
   );
 }
 
@@ -164,37 +167,87 @@ class RestaurantTile extends StatelessWidget {
   final Restaurant restaurant;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(16),
-      leading: MenuPhoto(
-        url: restaurant.logoUrl ?? restaurant.imageUrl,
-        width: 56,
-        height: 56,
-        label: restaurant.name,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              MenuPhoto(
+                url: restaurant.logoUrl ?? restaurant.imageUrl,
+                width: 60,
+                height: 60,
+                fit: restaurant.logoUrl == null ? BoxFit.cover : BoxFit.contain,
+                label: restaurant.name,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(restaurant.name, style: theme.textTheme.titleLarge),
+                    if (restaurant.description.trim().isNotEmpty)
+                      Text(
+                        restaurant.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Ver cardápio',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: theme.colorScheme.primary),
+            ],
+          ),
+        ),
       ),
-      title: Text(restaurant.name),
-      subtitle: Text(
-        restaurant.description.isEmpty
-            ? restaurant.slug
-            : restaurant.description,
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
-    ),
-  );
+    );
+  }
 }
 
 class SearchField extends StatelessWidget {
-  const SearchField({required this.onChanged, super.key});
+  const SearchField({
+    required this.controller,
+    required this.onChanged,
+    super.key,
+  });
+  final TextEditingController controller;
   final ValueChanged<String> onChanged;
   @override
-  Widget build(BuildContext context) => TextField(
-    onChanged: onChanged,
-    decoration: const InputDecoration(
-      labelText: 'Buscar produto',
-      prefixIcon: Icon(Icons.search),
-      border: OutlineInputBorder(),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller,
+    builder: (context, value, _) => TextField(
+      controller: controller,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        labelText: 'Buscar no cardápio',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: value.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Limpar busca',
+                onPressed: () {
+                  controller.clear();
+                  onChanged('');
+                },
+                icon: const Icon(Icons.close),
+              ),
+      ),
     ),
   );
 }

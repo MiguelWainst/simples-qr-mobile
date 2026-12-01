@@ -73,10 +73,16 @@ class _OwnerListViewState extends State<OwnerListView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final title = switch (widget.table) {
       'restaurants' => 'Meus restaurantes',
       'categories' => 'Categorias',
       _ => 'Produtos',
+    };
+    final addLabel = switch (widget.table) {
+      'restaurants' => 'Novo restaurante',
+      'categories' => 'Nova categoria',
+      _ => 'Novo produto',
     };
     return ListenableBuilder(
       listenable: _model,
@@ -92,16 +98,19 @@ class _OwnerListViewState extends State<OwnerListView> {
               ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _model.busy ? null : () => _edit(),
-          icon: const Icon(Icons.add),
-          label: const Text('Adicionar'),
+        floatingActionButton: SafeArea(
+          child: FloatingActionButton.extended(
+            onPressed: _model.busy ? null : () => _edit(),
+            icon: const Icon(Icons.add),
+            label: Text(addLabel),
+          ),
         ),
         body: ContentWidth(
           child: RefreshIndicator(
             onRefresh: () => _model.load(),
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
               itemCount: _model.items.length + 2,
               itemBuilder: (context, index) {
                 if (index == 0) {
@@ -120,9 +129,12 @@ class _OwnerListViewState extends State<OwnerListView> {
                       if (!_model.busy &&
                           _model.items.isEmpty &&
                           _model.error == null)
-                        const EmptyState(
-                          'Nada cadastrado ainda. Toque em Adicionar para começar.',
-                        ),
+                        EmptyState(switch (widget.table) {
+                          'restaurants' => 'Crie um restaurante para montar seu primeiro cardápio.',
+                          'categories' =>
+                            'Crie uma categoria para organizar seus produtos.',
+                          _ => 'Adicione seu primeiro produto ao cardápio.',
+                        }),
                     ],
                   );
                 }
@@ -150,19 +162,39 @@ class _OwnerListViewState extends State<OwnerListView> {
                             item.name,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          Text(
-                            item.published
-                                ? 'Publicado • ${item.slug}'
-                                : 'Rascunho • ${item.slug}',
+                          const SizedBox(height: 8),
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: item.published
+                                  ? colors.secondaryContainer
+                                  : colors.surfaceContainerHigh,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                item.published ? 'Publicado' : 'Rascunho',
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: item.published
+                                          ? colors.onSecondaryContainer
+                                          : colors.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              OutlinedButton(
+                              FilledButton.tonalIcon(
+                                icon: const Icon(Icons.edit_outlined),
                                 onPressed: () => _edit(item),
-                                child: const Text('Editar restaurante'),
+                                label: const Text('Editar restaurante'),
                               ),
                               OutlinedButton(
                                 onPressed: () => Navigator.pushNamed(
@@ -180,22 +212,24 @@ class _OwnerListViewState extends State<OwnerListView> {
                                 ),
                                 child: const Text('Produtos'),
                               ),
-                              OutlinedButton(
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.qr_code),
                                 onPressed: () => Navigator.pushNamed(
                                   context,
                                   '/qr',
                                   arguments: AdminArgs(item),
                                 ),
-                                child: const Text('QR code'),
+                                label: const Text('QR code'),
                               ),
                               if (item.published)
-                                TextButton(
+                                TextButton.icon(
+                                  icon: const Icon(Icons.open_in_new),
                                   onPressed: () => Navigator.pushNamed(
                                     context,
                                     '/menu',
                                     arguments: MenuArgs(item.slug),
                                   ),
-                                  child: const Text('Ver cardápio'),
+                                  label: const Text('Ver cardápio'),
                                 ),
                             ],
                           ),
