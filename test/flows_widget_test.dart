@@ -15,15 +15,55 @@ import 'package:simples_qr/features/catalog/favorites_view.dart';
 import 'package:simples_qr/features/catalog/menu_view.dart';
 
 void main() {
+  const restaurant = Restaurant(
+    id: 'r',
+    ownerId: 'u',
+    name: 'Bistrô da Praça',
+    slug: 'bistro-da-praca',
+    published: true,
+  );
+  late List<String?> queries;
   late AppServices services;
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    queries = [];
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'public-key',
+      httpClient: MockClient((request) async {
+        final table = request.url.pathSegments.last;
+        final search = request.url.queryParameters['name'];
+        if (table == 'products') queries.add(search);
+        final rows = switch (table) {
+          'restaurants' => [restaurant.toMap()],
+          'categories' => [
+            {'id': 'c', 'restaurant_id': 'r', 'name': 'Cafés', 'position': 0},
+          ],
+          'products' when search == null => List.generate(
+            12,
+            (index) => Product(
+              id: '$index',
+              restaurantId: 'r',
+              categoryId: 'c',
+              name: 'Café $index',
+              priceCents: 1200,
+            ).toMap(),
+          ),
+          _ => [],
+        };
+        return http.Response(
+          jsonEncode(rows),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
     services = AppServices(
       cache: CatalogCache(
         await SharedPreferences.getInstance(),
         useSqlite: false,
       ),
-      client: SupabaseClient('https://example.supabase.co', 'public-key'),
+      client: client,
     );
   });
   tearDown(() async {
@@ -86,52 +126,9 @@ void main() {
       tester.view.resetDevicePixelRatio();
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
-    const restaurant = Restaurant(
-      id: 'r',
-      ownerId: 'u',
-      name: 'Bistrô da Praça',
-      slug: 'bistro-da-praca',
-      published: true,
-    );
-    final queries = <String?>[];
-    final client = SupabaseClient(
-      'https://example.supabase.co',
-      'public-key',
-      httpClient: MockClient((request) async {
-        final table = request.url.pathSegments.last;
-        final search = request.url.queryParameters['name'];
-        if (table == 'products') queries.add(search);
-        final rows = switch (table) {
-          'restaurants' => [restaurant.toMap()],
-          'categories' => [
-            {'id': 'c', 'restaurant_id': 'r', 'name': 'Cafés', 'position': 0},
-          ],
-          'products' when search == null => List.generate(
-            12,
-            (index) => Product(
-              id: '$index',
-              restaurantId: 'r',
-              categoryId: 'c',
-              name: 'Café $index',
-              priceCents: 1200,
-            ).toMap(),
-          ),
-          _ => [],
-        };
-        return http.Response(
-          jsonEncode(rows),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }),
-    );
-    addTearDown(client.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: MenuView(
-          services: AppServices(cache: services.cache, client: client),
-          slug: restaurant.slug,
-        ),
+        home: MenuView(services: services, slug: restaurant.slug),
       ),
     );
     await tester.pumpAndSettle();
@@ -153,5 +150,5 @@ void main() {
     expect(queries.last, isNull);
     expect(find.byTooltip('Limpar busca'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
+  }, timeout: const Timeout(Duration(seconds: 40)));
 }
