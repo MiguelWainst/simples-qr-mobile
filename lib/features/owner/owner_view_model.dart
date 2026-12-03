@@ -68,7 +68,14 @@ class _ImageEdit {
 
 class EditorViewModel extends ChangeNotifier {
   EditorViewModel(this.repository, this.args, {PhotoRepository? photos})
-    : photos = photos ?? PhotoRepository(repository.client);
+    : photos =
+          photos ??
+          PhotoRepository(
+            repository.client,
+            processingUrl: args.table == 'products'
+                ? PhotoRepository.configuredServiceUrl
+                : '',
+          );
   final CatalogRepository repository;
   final EditorArgs args;
   final PhotoRepository photos;
