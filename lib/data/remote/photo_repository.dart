@@ -53,13 +53,12 @@ class PhotoRepository {
     this.client, {
     ImagePicker? picker,
     this.processingUrl = '',
-    http.Client? httpClient,
-  }) : picker = picker ?? ImagePicker(),
-       _httpClient = httpClient;
+    this.httpClient,
+  }) : picker = picker ?? ImagePicker();
   final SupabaseClient client;
   final ImagePicker picker;
   final String processingUrl;
-  final http.Client? _httpClient;
+  final http.Client? httpClient;
   static const bucket = 'menu-photos';
   static const configuredServiceUrl = String.fromEnvironment(
     'PHOTO_SERVICE_URL',
@@ -123,7 +122,7 @@ class PhotoRepository {
     }
     final base = processingUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     final endpoint = Uri.parse('$base/v1/photos');
-    final post = _httpClient?.post ?? http.post;
+    final post = httpClient?.post ?? http.post;
     final http.Response response;
     try {
       response = await post(
