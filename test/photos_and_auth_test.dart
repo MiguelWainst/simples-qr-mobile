@@ -20,36 +20,7 @@ void main() {
   test(
     'falha de upload preserva foto; retry salva sem duplicar upload concluído',
     () async {
-      final client = SupabaseClient(
-        'https://example.supabase.co',
-        'public-test-key',
-        authOptions: AuthClientOptions(
-          pkceAsyncStorage: _MemoryStorage(),
-          autoRefreshToken: false,
-        ),
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({
-              'access_token': 'test-token',
-              'refresh_token': 'test-refresh',
-              'token_type': 'bearer',
-              'expires_in': 3600,
-              'user': {
-                'id': 'u',
-                'aud': 'authenticated',
-                'app_metadata': {},
-                'user_metadata': {},
-                'created_at': '2026-01-01T00:00:00Z',
-              },
-            }),
-            200,
-          ),
-        ),
-      );
-      await client.auth.signInWithPassword(
-        email: 'user@example.com',
-        password: 'password123',
-      );
+      final client = await _signedInClient();
       final repository = _Catalog(client);
       final photos = _Photos(client);
       final model = EditorViewModel(
@@ -101,6 +72,47 @@ void main() {
       await client.dispose();
     },
   );
+
+  test('foto de produto usa a sessão para chamar o microsserviço', () async {
+    final client = await _signedInClient();
+    addTearDown(client.dispose);
+    final photo = SelectedPhoto.fromBytes(
+      Uint8List.fromList([255, 216, 255, 0]),
+    );
+    const url =
+        'https://example.supabase.co/storage/v1/object/public/menu-photos/u/processed.webp';
+    var available = true;
+    final transport = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.toString(), 'http://localhost:8081/v1/photos');
+      expect(request.headers['authorization'], 'Bearer test-token');
+      expect(request.headers['content-type'], 'image/jpeg');
+      expect(request.bodyBytes, photo.bytes);
+      return http.Response(
+        jsonEncode(available ? {'url': url} : {'error': 'Tente novamente.'}),
+        available ? 201 : 502,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(transport.close);
+    final photos = PhotoRepository(
+      client,
+      processingUrl: 'http://localhost:8081/',
+      httpClient: transport,
+    );
+    expect(await photos.upload(photo), url);
+    available = false;
+    await expectLater(
+      photos.upload(photo),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'mensagem',
+          'Tente novamente.',
+        ),
+      ),
+    );
+  });
 
   test('foto valida conteúdo e limite antes de enviar', () {
     expect(
@@ -296,4 +308,38 @@ class _Photos extends PhotoRepository {
     if (fail) throw const FormatException('Falha no envio');
     return 'https://example.com/photo.jpg';
   }
+}
+
+Future<SupabaseClient> _signedInClient() async {
+  final client = SupabaseClient(
+    'https://example.supabase.co',
+    'public-test-key',
+    authOptions: AuthClientOptions(
+      pkceAsyncStorage: _MemoryStorage(),
+      autoRefreshToken: false,
+    ),
+    httpClient: MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'access_token': 'test-token',
+          'refresh_token': 'test-refresh',
+          'token_type': 'bearer',
+          'expires_in': 3600,
+          'user': {
+            'id': 'u',
+            'aud': 'authenticated',
+            'app_metadata': {},
+            'user_metadata': {},
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }),
+        200,
+      ),
+    ),
+  );
+  await client.auth.signInWithPassword(
+    email: 'user@example.com',
+    password: 'password123',
+  );
+  return client;
 }
