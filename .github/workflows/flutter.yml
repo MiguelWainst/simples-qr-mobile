@@ -25,9 +25,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Format source
-        run: |
-          dart format lib test
-          git diff -- lib test
+        run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
       - run: flutter build web
