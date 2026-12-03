@@ -83,3 +83,20 @@ jobs:
           if failed:
               raise SystemExit(1)
           PY
+
+  processor:
+    name: Testar microsserviço de fotos
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/photo-processor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/photo-processor/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - run: docker build -t simples-qr-photo-processor .

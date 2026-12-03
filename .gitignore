@@ -23,3 +23,5 @@ android/captures/
 .flutter-plugins
 .flutter-plugins-dependencies
 .publication.json
+.venv/
+__pycache__/

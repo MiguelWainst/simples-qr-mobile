@@ -29,6 +29,10 @@ flutter build apk --debug --dart-define=SUPABASE_URL=https://SEU-PROJETO.supabas
 
 URL e chave pública identificam o projeto; a autorização é feita pelas políticas RLS. Tokens de sessão não devem ser versionados.
 
+## Microsserviço de fotos
+
+As fotos de produtos podem passar por um serviço independente que redimensiona, comprime e envia o arquivo ao Supabase Storage. Veja [como rodar e demonstrar o microsserviço](services/photo-processor/README.md).
+
 ## Supabase
 
 O autor informou que criou o projeto e executou `supabase/migrations/001_initial.sql` com sucesso. Não execute novamente em um banco que já tem essas tabelas.
