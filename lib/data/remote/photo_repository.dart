@@ -121,8 +121,7 @@ class PhotoRepository {
     if (session == null) {
       throw const FormatException('Entre novamente para enviar a foto.');
     }
-    final base = processingUrl.trim().replaceFirst(RegExp(r'/+
-), '');
+    final base = processingUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     final endpoint = Uri.parse('$base/v1/photos');
     final post = _httpClient?.post ?? http.post;
     final http.Response response;
