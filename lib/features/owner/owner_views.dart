@@ -659,8 +659,10 @@ class _EditorViewState extends State<EditorView> {
                       _imageEditor(
                         label: table == 'restaurants' ? 'Foto de capa' : 'Foto',
                       ),
-                      const Text(
-                        'Foto opcional • JPG, PNG ou WebP • até 5 MB após otimização',
+                      Text(
+                        _model.photos.usesProcessor
+                            ? 'JPG, PNG ou WebP • até 12 MB'
+                            : 'Foto opcional • JPG, PNG ou WebP • até 5 MB após otimização',
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
